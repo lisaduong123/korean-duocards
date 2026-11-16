@@ -1506,3 +1506,91 @@ body {
     gap: 0;
   }
 }
+
+/* ---------------------------------- LUYỆN NGHE HỘI THOẠI ---------------------------------- */
+.practice-listen {
+  margin-top: 16px;
+  padding: 22px 18px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-alt);
+  text-align: center;
+}
+
+.practice-listen[hidden] {
+  display: none;
+}
+
+.practice-listen-progress {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.practice-listen-speaker {
+  margin: 4px 0 0;
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.practice-listen-controls {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.practice-listen-controls #btnListenPlay {
+  min-width: 170px;
+}
+
+.practice-listen-options {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.practice-listen-slow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+.practice-listen-answer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--color-border);
+}
+
+.practice-listen-answer[hidden] {
+  display: none;
+}
+
+.practice-listen-answer p {
+  margin: 4px 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.practice-listen-answer p[lang="vi"] {
+  color: #14784a;
+}
+
+#btnListenPlay.speaking {
+  opacity: 0.85;
+}
+
+.practice-listen .btn-secondary {
+  background: #fff;
+}

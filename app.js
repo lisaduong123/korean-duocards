@@ -1589,6 +1589,7 @@ function initSourceTab() {
   document.getElementById("btnGeneratePractice").addEventListener("click", generatePracticeConversation);
   document.getElementById("btnRevealAllPractice").addEventListener("click", toggleRevealAllPractice);
   document.getElementById("practiceDirection").addEventListener("change", renderPracticeDialogue);
+  initListenMode();
 }
 
 function showNewLearningSourceForm() {
@@ -1734,6 +1735,9 @@ function renderPracticeDialogue() {
   const direction = document.getElementById("practiceDirection").value;
   const revealAllButton = document.getElementById("btnRevealAllPractice");
   list.replaceChildren();
+  listenIndex = -1;
+  stopListening();
+  renderListenPlayer();
   revealAllButton.dataset.revealed = "false";
   revealAllButton.textContent = `Hiện tất cả ${getPracticeAnswerLabel()}`;
   revealAllButton.disabled = !practiceLines.length;
@@ -1803,12 +1807,135 @@ function toggleRevealAllPractice() {
   button.textContent = `${reveal ? "Ẩn" : "Hiện"} tất cả ${getPracticeAnswerLabel()}`;
 }
 
-function speakKoreanText(text) {
-  if (!text || !window.speechSynthesis) return;
+/** Giọng tiếng Hàn của trình duyệt; ưu tiên giọng Google (Chrome) vì đọc tự nhiên hơn. */
+function getKoreanVoice() {
+  if (!window.speechSynthesis) return null;
+  const voices = window.speechSynthesis.getVoices().filter(voice => /^ko([-_]|$)/i.test(voice.lang));
+  return voices.find(voice => /google/i.test(voice.name)) || voices[0] || null;
+}
+
+function speakKoreanText(text, options = {}) {
+  if (!text || !window.speechSynthesis) return false;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ko-KR";
+  const voice = getKoreanVoice();
+  if (voice) utterance.voice = voice;
+  utterance.rate = options.rate || 1;
+  if (options.onStart) utterance.onstart = options.onStart;
+  if (options.onEnd) {
+    utterance.onend = options.onEnd;
+    utterance.onerror = options.onEnd;
+  }
   window.speechSynthesis.speak(utterance);
+  return true;
+}
+
+/* ---- Chế độ luyện nghe: không hiện chữ, nghe từng câu tiếng Hàn theo thứ tự ---- */
+let listenIndex = -1;
+
+function isListenMode() {
+  return document.getElementById("practiceMode").value === "listen";
+}
+
+function stopListening() {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  document.getElementById("btnListenPlay").classList.remove("speaking");
+}
+
+function applyPracticeMode() {
+  const listen = isListenMode();
+  stopListening();
+  document.getElementById("practiceDirection").style.display = listen ? "none" : "";
+  document.getElementById("practiceDialogue").style.display = listen ? "none" : "";
+  document.getElementById("practiceReadActions").style.display = listen ? "none" : "";
+  document.getElementById("practiceListen").hidden = !listen;
+  document.getElementById("practiceHint").textContent = listen
+    ? "Không hiện chữ. Bấm nghe để máy đọc câu đầu, rồi bấm “Câu tiếp” để nghe câu sau. Thử tự dịch trong đầu trước khi xem."
+    : "Tạo một lần, hội thoại sẽ được lưu cùng bài học. Đọc từng câu rồi chạm để xem đáp án.";
+  renderListenPlayer();
+}
+
+function renderListenPlayer() {
+  const total = practiceLines.length;
+  const progress = document.getElementById("practiceListenProgress");
+  const speaker = document.getElementById("practiceListenSpeaker");
+  const play = document.getElementById("btnListenPlay");
+  const prev = document.getElementById("btnListenPrev");
+  const next = document.getElementById("btnListenNext");
+  const reveal = document.getElementById("btnListenReveal");
+  const restart = document.getElementById("btnListenRestart");
+  const answer = document.getElementById("practiceListenAnswer");
+  const voiceHint = document.getElementById("practiceListenVoice");
+
+  answer.hidden = true;
+  reveal.textContent = "Xem câu này";
+  if (!window.speechSynthesis) {
+    voiceHint.textContent = "⚠️ Trình duyệt này không hỗ trợ đọc thành tiếng. Hãy thử Chrome.";
+  } else if (!getKoreanVoice()) {
+    voiceHint.textContent = "Nếu không nghe thấy tiếng, máy bạn có thể chưa cài giọng đọc tiếng Hàn. Chrome trên máy tính thường có sẵn giọng Google tiếng Hàn.";
+  } else {
+    voiceHint.textContent = "";
+  }
+
+  if (!total) {
+    progress.textContent = "Chưa có hội thoại. Bấm “Tạo hội thoại” trước.";
+    speaker.textContent = "";
+    [play, prev, next, reveal, restart].forEach(button => { button.disabled = true; });
+    play.textContent = "▶ Bắt đầu nghe";
+    return;
+  }
+
+  const started = listenIndex >= 0;
+  progress.textContent = started ? `Câu ${listenIndex + 1} / ${total}` : `${total} câu · sẵn sàng`;
+  const line = started ? practiceLines[listenIndex] : null;
+  speaker.textContent = line && line.speaker ? `Người nói: ${line.speaker}` : "";
+  play.disabled = false;
+  play.textContent = started ? "🔁 Nghe lại câu này" : "▶ Bắt đầu nghe";
+  prev.disabled = listenIndex <= 0;
+  next.disabled = !started || listenIndex >= total - 1;
+  reveal.disabled = !started;
+  restart.disabled = !started;
+  if (started && listenIndex === total - 1) progress.textContent += " · câu cuối";
+}
+
+function playListenLine(index) {
+  if (!practiceLines.length) return;
+  listenIndex = Math.max(0, Math.min(index, practiceLines.length - 1));
+  renderListenPlayer();
+  const play = document.getElementById("btnListenPlay");
+  const line = practiceLines[listenIndex];
+  const spoke = speakKoreanText(line.ko, {
+    rate: document.getElementById("practiceListenSlow").checked ? 0.7 : 1,
+    onStart: () => play.classList.add("speaking"),
+    onEnd: () => play.classList.remove("speaking")
+  });
+  if (!spoke) showToast("⚠️ Trình duyệt không hỗ trợ đọc thành tiếng");
+}
+
+function toggleListenReveal() {
+  const line = practiceLines[listenIndex];
+  if (!line) return;
+  const answer = document.getElementById("practiceListenAnswer");
+  answer.hidden = !answer.hidden;
+  document.getElementById("practiceListenKo").textContent = line.ko;
+  document.getElementById("practiceListenVi").textContent = line.vi;
+  document.getElementById("btnListenReveal").textContent = answer.hidden ? "Xem câu này" : "Ẩn câu này";
+}
+
+function initListenMode() {
+  document.getElementById("practiceMode").addEventListener("change", applyPracticeMode);
+  document.getElementById("btnListenPlay").addEventListener("click", () => playListenLine(listenIndex < 0 ? 0 : listenIndex));
+  document.getElementById("btnListenNext").addEventListener("click", () => playListenLine(listenIndex + 1));
+  document.getElementById("btnListenPrev").addEventListener("click", () => playListenLine(listenIndex - 1));
+  document.getElementById("btnListenRestart").addEventListener("click", () => playListenLine(0));
+  document.getElementById("btnListenReveal").addEventListener("click", toggleListenReveal);
+  if (window.speechSynthesis) {
+    window.speechSynthesis.addEventListener("voiceschanged", () => {
+      if (isListenMode()) renderListenPlayer();
+    });
+  }
+  applyPracticeMode();
 }
 
 /**

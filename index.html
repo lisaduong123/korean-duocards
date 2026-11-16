@@ -323,6 +323,11 @@
                       <p class="hint-text" id="practiceSourceTitle"></p>
                     </div>
                     <div class="source-practice-controls">
+                      <label class="sr-only" for="practiceMode">Chế độ luyện</label>
+                      <select class="input-field" id="practiceMode">
+                        <option value="read">📖 Đọc &amp; dịch</option>
+                        <option value="listen">🎧 Luyện nghe</option>
+                      </select>
                       <label class="sr-only" for="practiceDirection">Chiều luyện dịch</label>
                       <select class="input-field" id="practiceDirection">
                         <option value="vi-ko">Việt → Hàn</option>
@@ -331,9 +336,28 @@
                       <button class="btn btn-secondary btn-sm" id="btnGeneratePractice">Tạo hội thoại</button>
                     </div>
                   </div>
-                  <p class="hint-text practice-hint">Tạo một lần, hội thoại sẽ được lưu cùng bài học. Đọc từng câu rồi chạm để xem đáp án.</p>
+                  <p class="hint-text practice-hint" id="practiceHint">Tạo một lần, hội thoại sẽ được lưu cùng bài học. Đọc từng câu rồi chạm để xem đáp án.</p>
                   <ol id="practiceDialogue" class="practice-dialogue"></ol>
-                  <div class="source-practice-actions">
+                  <div class="practice-listen" id="practiceListen" hidden>
+                    <p class="practice-listen-progress" id="practiceListenProgress"></p>
+                    <p class="practice-listen-speaker" id="practiceListenSpeaker"></p>
+                    <div class="practice-listen-controls">
+                      <button type="button" class="btn btn-secondary" id="btnListenPrev">⏮ Câu trước</button>
+                      <button type="button" class="btn btn-primary" id="btnListenPlay">▶ Bắt đầu nghe</button>
+                      <button type="button" class="btn btn-secondary" id="btnListenNext">Câu tiếp ⏭</button>
+                    </div>
+                    <div class="practice-listen-options">
+                      <label class="practice-listen-slow"><input type="checkbox" id="practiceListenSlow"> Đọc chậm</label>
+                      <button type="button" class="btn btn-tertiary btn-sm" id="btnListenReveal">Xem câu này</button>
+                      <button type="button" class="btn btn-tertiary btn-sm" id="btnListenRestart">↺ Nghe từ đầu</button>
+                    </div>
+                    <div class="practice-listen-answer" id="practiceListenAnswer" hidden>
+                      <p lang="ko" id="practiceListenKo"></p>
+                      <p lang="vi" id="practiceListenVi"></p>
+                    </div>
+                    <p class="hint-text" id="practiceListenVoice"></p>
+                  </div>
+                  <div class="source-practice-actions" id="practiceReadActions">
                     <button class="btn btn-primary" id="btnRevealAllPractice" disabled>Hiện tất cả tiếng Hàn</button>
                   </div>
                   <p class="hint-text" id="practiceStatus"></p>
