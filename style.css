@@ -1594,3 +1594,69 @@ body {
 .practice-listen .btn-secondary {
   background: #fff;
 }
+
+/* ---------------------------------- CHỌN GIỌNG ĐỌC ---------------------------------- */
+.practice-voice-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.practice-voice-row[hidden] {
+  display: none;
+}
+
+.practice-voice-row .field-label {
+  margin: 0;
+}
+
+.practice-voice-row select {
+  width: auto;
+  max-width: 100%;
+  min-width: 220px;
+  padding: 9px 12px;
+  background: #fff;
+}
+
+/* ---------------------------------- CHIỀU HỌC FLASHCARD ---------------------------------- */
+.deck-selector-row .flash-direction-select {
+  flex: none;
+  width: auto;
+}
+
+.lesson-flash-direction {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lesson-flash-direction .field-label {
+  margin: 0;
+}
+
+.lesson-flash-direction select {
+  width: auto;
+  padding: 8px 12px;
+}
+
+/* Mặt trước là nghĩa tiếng Việt: chữ nhỏ hơn vì nghĩa thường dài hơn từ Hàn */
+.card-kr.card-front-vi {
+  font-size: 30px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .deck-selector-row {
+    flex-wrap: wrap;
+  }
+
+  .card-kr.card-front-vi {
+    font-size: 24px;
+  }
+}

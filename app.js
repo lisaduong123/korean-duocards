@@ -479,10 +479,67 @@ function switchTab(tabName, index) {
 /* --------------------------------------------------------------------------
    6. TAB 1 — FLASHCARD + SRS
    -------------------------------------------------------------------------- */
+/* ---- Chiều học flashcard (dùng chung cho tab Flashcard và flashcard trong bài học) ---- */
+const FLASH_DIRECTION_STORAGE_KEY = "koreanApp_flashDirection";
+const FLASH_DIRECTIONS = ["ko-vi", "vi-ko", "random"];
+let flashDirs = []; // chiều đã chốt cho từng thẻ trong hàng đợi tab Flashcard (cần cho chế độ ngẫu nhiên)
+
+function loadFlashDirection() {
+  try {
+    const saved = localStorage.getItem(FLASH_DIRECTION_STORAGE_KEY);
+    return FLASH_DIRECTIONS.includes(saved) ? saved : "ko-vi";
+  } catch (err) {
+    return "ko-vi";
+  }
+}
+
+let flashDirection = loadFlashDirection();
+
+function setFlashDirection(value) {
+  if (!FLASH_DIRECTIONS.includes(value)) return;
+  flashDirection = value;
+  try {
+    localStorage.setItem(FLASH_DIRECTION_STORAGE_KEY, value);
+  } catch (err) {
+    // Không lưu được thì vẫn dùng trong phiên này.
+  }
+  document.getElementById("flashDirection").value = value;
+  document.getElementById("lessonFlashDirection").value = value;
+  flashDirs = [];
+  lessonFlash.dirs = [];
+  renderFlashcard();
+  const deck = personalDecks.find(item => item.id === lessonFlash.deckId);
+  if (deck) showLessonFlashcard(deck);
+}
+
+/** Chiều của thẻ thứ index; chế độ ngẫu nhiên bốc một lần rồi giữ nguyên cho thẻ đó (lật hay vẽ lại không đổi). */
+function resolveCardDirection(dirs, index) {
+  if (flashDirection !== "random") return flashDirection;
+  if (!dirs[index]) dirs[index] = Math.random() < 0.5 ? "ko-vi" : "vi-ko";
+  return dirs[index];
+}
+
+/** Điền 2 mặt thẻ theo chiều học. ids: { front, hint, romaja, back } là id phần tử. */
+function fillCardFaces(ids, card, direction) {
+  const reversed = direction === "vi-ko";
+  const front = document.getElementById(ids.front);
+  front.textContent = reversed ? card.vi : card.kr;
+  front.lang = reversed ? "vi" : "ko";
+  front.classList.toggle("card-front-vi", reversed);
+  document.getElementById(ids.hint).textContent = reversed
+    ? "Nhớ từ tiếng Hàn rồi nhấn để lật"
+    : "Nhớ nghĩa tiếng Việt rồi nhấn để lật";
+  document.getElementById(ids.romaja).textContent = card.romaja || "";
+  const back = document.getElementById(ids.back);
+  back.textContent = reversed ? card.kr : card.vi;
+  back.lang = reversed ? "ko" : "vi";
+}
+
 function refreshFlashQueue() {
   updateActiveDeckLabels();
   flashQueue = getActiveDeckCards().filter(v => isDue(v.id));
   flashIndex = 0;
+  flashDirs = [];
   isFlipped = false;
   renderFlashcard();
   updateStatsPill();
@@ -527,9 +584,8 @@ function renderFlashcard() {
   isFlipped = false;
   flashcardEl.classList.remove("flipped");
 
-  document.getElementById("cardKr").textContent = card.kr;
-  document.getElementById("cardRomaja").textContent = card.romaja;
-  document.getElementById("cardVi").textContent = card.vi;
+  fillCardFaces({ front: "cardKr", hint: "cardHint", romaja: "cardRomaja", back: "cardVi" }, card,
+    resolveCardDirection(flashDirs, flashIndex));
   const firstExample = getCardExamples(card)[0];
   const exampleEl = document.getElementById("cardExample");
   exampleEl.textContent = firstExample ? `"${firstExample.example}"` : "";
@@ -558,6 +614,10 @@ function nextFlashcard() {
 
 function initFlashcardTab() {
   document.getElementById("flashcard").addEventListener("click", flipFlashcard);
+  document.getElementById("flashDirection").value = flashDirection;
+  document.getElementById("lessonFlashDirection").value = flashDirection;
+  document.getElementById("flashDirection").addEventListener("change", e => setFlashDirection(e.target.value));
+  document.getElementById("lessonFlashDirection").addEventListener("change", e => setFlashDirection(e.target.value));
 
   document.getElementById("flashDeckSelector").addEventListener("change", (e) => {
     changeActiveDeck(e.target.value);
@@ -1325,7 +1385,7 @@ async function saveLessonWord() {
 }
 
 /* ---- Flashcard ngay trong trang bài học (dùng deck riêng của bài, chung tiến độ SRS với tab Flashcard) ---- */
-let lessonFlash = { deckId: "", queue: [], index: 0 };
+let lessonFlash = { deckId: "", queue: [], index: 0, dirs: [] };
 let lessonDecksReloading = false;
 
 function getLessonDeck(source) {
@@ -1364,7 +1424,7 @@ function renderLessonFlashcard(source, forceRebuild = false) {
   setStatus("");
 
   if (forceRebuild || lessonFlash.deckId !== deck.id) {
-    lessonFlash = { deckId: deck.id, queue: deck.cards.filter(card => isDue(card.id)), index: 0 };
+    lessonFlash = { deckId: deck.id, queue: deck.cards.filter(card => isDue(card.id)), index: 0, dirs: [] };
   }
   showLessonFlashcard(deck);
 }
@@ -1405,9 +1465,8 @@ function showLessonFlashcard(deck) {
 
   const card = queue[index];
   const state = getCardState(card.id);
-  document.getElementById("lessonCardKr").textContent = card.kr;
-  document.getElementById("lessonCardRomaja").textContent = card.romaja || "";
-  document.getElementById("lessonCardVi").textContent = card.vi;
+  fillCardFaces({ front: "lessonCardKr", hint: "lessonCardHint", romaja: "lessonCardRomaja", back: "lessonCardVi" }, card,
+    resolveCardDirection(lessonFlash.dirs, index));
   const firstExample = getCardExamples(card)[0];
   const exampleEl = document.getElementById("lessonCardExample");
   exampleEl.textContent = firstExample ? `"${firstExample.example}"` : "";
@@ -1438,7 +1497,7 @@ function answerLessonFlashcard(remembered) {
 function reviewAllLessonCards() {
   const deck = personalDecks.find(item => item.id === lessonFlash.deckId);
   if (!deck) return;
-  lessonFlash = { deckId: deck.id, queue: shuffleArray([...deck.cards]), index: 0 };
+  lessonFlash = { deckId: deck.id, queue: shuffleArray([...deck.cards]), index: 0, dirs: [] };
   showLessonFlashcard(deck);
 }
 
@@ -1807,11 +1866,67 @@ function toggleRevealAllPractice() {
   button.textContent = `${reveal ? "Ẩn" : "Hiện"} tất cả ${getPracticeAnswerLabel()}`;
 }
 
-/** Giọng tiếng Hàn của trình duyệt; ưu tiên giọng Google (Chrome) vì đọc tự nhiên hơn. */
+const KOREAN_VOICE_STORAGE_KEY = "koreanApp_koreanVoice";
+
+function getKoreanVoices() {
+  if (!window.speechSynthesis) return [];
+  return window.speechSynthesis.getVoices().filter(voice => /^ko([-_]|$)/i.test(voice.lang));
+}
+
+function loadSavedVoiceName() {
+  try {
+    return localStorage.getItem(KOREAN_VOICE_STORAGE_KEY) || "";
+  } catch (err) {
+    return "";
+  }
+}
+
+function saveVoiceName(name) {
+  try {
+    if (name) localStorage.setItem(KOREAN_VOICE_STORAGE_KEY, name);
+    else localStorage.removeItem(KOREAN_VOICE_STORAGE_KEY);
+  } catch (err) {
+    // Trình duyệt chặn lưu trữ: vẫn dùng được giọng đã chọn trong phiên này.
+  }
+}
+
+/** Giọng nên dùng khi người dùng chưa chọn: giọng "Natural" (Edge) tự nhiên nhất, rồi tới Google, rồi giọng đầu tiên. */
+function getDefaultKoreanVoice(voices) {
+  return voices.find(voice => /natural/i.test(voice.name))
+    || voices.find(voice => /google/i.test(voice.name))
+    || voices[0] || null;
+}
+
+/** Giọng tiếng Hàn đang dùng: giọng người dùng đã chọn nếu trình duyệt còn giọng đó, nếu không thì giọng mặc định. */
 function getKoreanVoice() {
-  if (!window.speechSynthesis) return null;
-  const voices = window.speechSynthesis.getVoices().filter(voice => /^ko([-_]|$)/i.test(voice.lang));
-  return voices.find(voice => /google/i.test(voice.name)) || voices[0] || null;
+  const voices = getKoreanVoices();
+  const saved = loadSavedVoiceName();
+  return (saved && voices.find(voice => voice.name === saved)) || getDefaultKoreanVoice(voices);
+}
+
+function getVoiceLabel(voice) {
+  const name = voice.name.replace(/\s*-\s*Korean.*$/i, "");
+  const tags = [];
+  if (/natural/i.test(voice.name)) tags.push("tự nhiên");
+  if (!voice.localService) tags.push("cần mạng");
+  return tags.length ? `${name} (${tags.join(", ")})` : name;
+}
+
+function renderVoiceSelector() {
+  const row = document.getElementById("practiceVoiceRow");
+  const select = document.getElementById("practiceVoice");
+  const voices = getKoreanVoices();
+  row.hidden = !voices.length;
+  if (!voices.length) return;
+  const current = getKoreanVoice();
+  select.replaceChildren();
+  voices.forEach(voice => {
+    const option = document.createElement("option");
+    option.value = voice.name;
+    option.textContent = getVoiceLabel(voice);
+    option.selected = current && voice.name === current.name;
+    select.appendChild(option);
+  });
 }
 
 function speakKoreanText(text, options = {}) {
@@ -1867,6 +1982,7 @@ function renderListenPlayer() {
   const restart = document.getElementById("btnListenRestart");
   const answer = document.getElementById("practiceListenAnswer");
   const voiceHint = document.getElementById("practiceListenVoice");
+  renderVoiceSelector();
 
   answer.hidden = true;
   reveal.textContent = "Xem câu này";
@@ -1874,6 +1990,8 @@ function renderListenPlayer() {
     voiceHint.textContent = "⚠️ Trình duyệt này không hỗ trợ đọc thành tiếng. Hãy thử Chrome.";
   } else if (!getKoreanVoice()) {
     voiceHint.textContent = "Nếu không nghe thấy tiếng, máy bạn có thể chưa cài giọng đọc tiếng Hàn. Chrome trên máy tính thường có sẵn giọng Google tiếng Hàn.";
+  } else if (!getKoreanVoices().some(voice => /natural/i.test(voice.name))) {
+    voiceHint.textContent = "Mẹo: mở app bằng Microsoft Edge để có thêm giọng tiếng Hàn tự nhiên như SunHi, InJoon.";
   } else {
     voiceHint.textContent = "";
   }
@@ -1930,6 +2048,18 @@ function initListenMode() {
   document.getElementById("btnListenPrev").addEventListener("click", () => playListenLine(listenIndex - 1));
   document.getElementById("btnListenRestart").addEventListener("click", () => playListenLine(0));
   document.getElementById("btnListenReveal").addEventListener("click", toggleListenReveal);
+  document.getElementById("practiceVoice").addEventListener("change", event => {
+    saveVoiceName(event.target.value);
+    speakKoreanText("안녕하세요. 이 목소리로 읽어 드릴게요.", {
+      rate: document.getElementById("practiceListenSlow").checked ? 0.7 : 1
+    });
+  });
+  document.getElementById("btnVoicePreview").addEventListener("click", () => {
+    const line = practiceLines[listenIndex] || practiceLines[0];
+    speakKoreanText(line ? line.ko : "안녕하세요. 만나서 반갑습니다.", {
+      rate: document.getElementById("practiceListenSlow").checked ? 0.7 : 1
+    });
+  });
   if (window.speechSynthesis) {
     window.speechSynthesis.addEventListener("voiceschanged", () => {
       if (isListenMode()) renderListenPlayer();
