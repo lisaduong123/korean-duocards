@@ -1688,7 +1688,11 @@ async function deleteSelectedLearningSource() {
   }
 }
 
-/** Prompt tạo hội thoại: bắt buộc dùng từ vựng của nguồn và bắt chước văn phong, kính ngữ, vai nói của nguồn. */
+/**
+ * Prompt tạo hội thoại "anh em" với nguồn: cùng tình huống công việc, cùng vai, cùng mạch xử lý,
+ * cùng giọng điệu và định dạng tin nhắn, chỉ đổi chi tiết cụ thể. Từ vựng mục tiêu chỉ dùng khi tự nhiên,
+ * vì ép từ vựng làm hội thoại lệch khỏi nguồn. AI phân tích nguồn trước (trường "analysis") rồi mới viết.
+ */
 function buildPracticePrompt(source) {
   const words = Array.isArray(source.words) ? source.words : [];
   const learningWords = words.filter(word => word.status !== "skipped" && word.status !== "known");
@@ -1696,24 +1700,42 @@ function buildPracticePrompt(source) {
     .slice(0, 20)
     .map(word => ({ kr: word.kr, vi: word.vi }));
   const content = source.content || "";
-  const excerpt = content.length > 4000 ? content.slice(0, 4000) + "\n..." : content;
+  const excerpt = content.length > 6000 ? content.slice(0, 6000) + "\n..." : content;
   const wordRule = targetWords.length
-    ? `- BẮT BUỘC dùng tự nhiên càng nhiều càng tốt (ít nhất 2/3) các từ vựng mục tiêu bên dưới, được chia đuôi/biến đổi theo ngữ pháp. Mỗi từ dùng đúng nghĩa đã cho.
-Từ vựng mục tiêu: ${JSON.stringify(targetWords)}`
-    : "- Dùng lại các từ vựng đáng học xuất hiện trong nguồn.";
+    ? `Từ vựng của bài (chỉ dùng từ nào hợp tự nhiên với tình huống, chia đuôi đúng ngữ pháp, đúng nghĩa đã cho; KHÔNG nhồi từ nếu làm câu gượng): ${JSON.stringify(targetWords)}`
+    : "Dùng lại tự nhiên các từ và cụm từ công việc đáng học xuất hiện trong nguồn.";
 
-  return `Bạn là giáo viên tiếng Hàn. Viết MỘT hội thoại mới để người Việt luyện dịch nói Việt ⇄ Hàn.
-Yêu cầu:
-- 8-12 lượt lời, luân phiên tự nhiên giữa các nhân vật.
-${wordRule}
-- Ưu tiên bắt chước nguồn: cùng mức kính ngữ (합니다체/해요체/반말), cùng quan hệ giữa các nhân vật, cùng bối cảnh, chủ đề, độ dài câu và cách nói. Nếu nguồn là đoạn văn chứ không phải hội thoại, chuyển thành hội thoại quanh cùng chủ đề với độ trang trọng tương đương.
-- Không chép nguyên văn câu trong nguồn.
-- "vi" là bản dịch tiếng Việt tự nhiên, sát nghĩa, giữ sắc thái lịch sự hay thân mật để người học dịch ngược sang tiếng Hàn được.
-- "speaker" là tên vai ngắn, ví dụ A/B hoặc vai trong nguồn.
-Nguồn:
+  return `Bạn là người Hàn bản ngữ làm việc lâu năm trong môi trường công ty, đồng thời là giáo viên tiếng Hàn thương mại cho người Việt.
+Người học đang làm đúng công việc như trong NGUỒN bên dưới. Họ cần luyện dịch Việt ⇄ Hàn để tự xử lý được những tình huống công việc giống hệt nguồn.
+
+NHIỆM VỤ: viết một hội thoại "anh em" với nguồn: cùng loại tình huống, đổi chi tiết. Người đọc phải thấy như một đoạn trao đổi khác của chính những người đó, trong một ngày làm việc khác.
+
+BƯỚC 1. Phân tích nguồn (ghi ngắn vào trường "analysis"):
+- format: nguồn là chat/Slack, email, cuộc họp, gọi điện hay văn bản; độ dài trung bình mỗi tin nhắn/lượt lời.
+- roles: các bên là ai (tên, team, công ty, chức vụ nếu có) và quan hệ giữa họ (cấp trên/cấp dưới, đối tác, khách hàng...).
+- register: mức kính ngữ cụ thể từng bên dùng (하십시오체/해요체/반말, có dùng -드리다, -(으)시-, 님 không), cách xưng hô.
+- task: công việc đang được xử lý và mục tiêu cuối cùng.
+- flow: chuỗi hành động theo thứ tự (ví dụ: chào → báo vấn đề → hỏi lại chi tiết → đề xuất cách xử lý → xác nhận → hẹn deadline → cảm ơn).
+- phrases: 5-10 cụm/mẫu câu công việc đặc trưng của nguồn (ví dụ 확인 부탁드립니다, 공유드립니다, 검토 후 회신드리겠습니다), giữ nguyên dạng tiếng Hàn.
+- twist: chi tiết bạn sẽ ĐỔI để tạo tình huống anh em (vấn đề khác cùng loại, số liệu/ngày/hạng mục/tên tính năng khác...).
+
+BƯỚC 2. Viết hội thoại theo phân tích:
+- GIỮ: cùng format, cùng các vai (dùng lại tên vai/tên team như nguồn), cùng register và cách xưng hô, cùng mạch "flow", độ dài mỗi lượt tương đương nguồn. Nếu nguồn là tin nhắn chat dài nhiều câu thì mỗi lượt cũng là một tin nhắn nhiều câu; nếu nguồn là email thì giữ cấu trúc chào - nội dung - kết.
+- TÁI SỬ DỤNG các cụm trong "phrases" ở những chỗ hợp lý, vì đây chính là thứ người học cần thuộc để làm việc. Được dùng lại cụm từ, nhưng không chép nguyên câu của nguồn.
+- ĐỔI: chi tiết cụ thể theo "twist" để người học phải tự dịch nội dung mới chứ không nhớ lại nguồn.
+- Có ít nhất một chỗ cần xử lý thật: hỏi lại cho rõ, xin lỗi/giải thích, từ chối hoặc thương lượng khéo, hay chốt việc tiếp theo, đúng kiểu xảy ra trong công việc như nguồn.
+- Số lượt: gần bằng số lượt trong nguồn, trong khoảng 6-14 lượt. Nếu nguồn chỉ là một đoạn văn/email, chuyển thành trao đổi qua lại giữa đúng các bên liên quan.
+- ${wordRule}
+- "vi": tiếng Việt công sở tự nhiên, như một người Việt sẽ nhắn/nói với đồng nghiệp trong tình huống đó; giữ sắc thái trang trọng hay thân mật tương ứng, giữ nguyên tên riêng, tên tính năng, số liệu, để người học dịch ngược sang tiếng Hàn được.
+- "speaker": tên vai ngắn giống nguồn.
+
+NGUỒN:
+"""
 ${excerpt}
+"""
 
-Trả về JSON duy nhất dạng {"lines":[{"speaker":"A","ko":"...","vi":"..."}]}.`;
+Chỉ trả về MỘT JSON hợp lệ, không markdown, dạng:
+{"analysis":{"format":"...","roles":"...","register":"...","task":"...","flow":"...","phrases":["..."],"twist":"..."},"lines":[{"speaker":"...","ko":"...","vi":"..."}]}`;
 }
 
 function normalizePracticeLines(lines) {
@@ -2682,7 +2704,7 @@ async function callPoeText(apiKey, model, prompt, onRetry = null, deadline = Dat
     body: JSON.stringify({
       model,
       messages: [{ role: "user", content: prompt }],
-      max_tokens: 4000
+      max_tokens: 8000
     })
   }, Math.min(720000, remainingMs), "Poe");
 
