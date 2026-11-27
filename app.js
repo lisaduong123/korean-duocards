@@ -318,7 +318,24 @@ function getCardState(id) {
 
 function isDue(id) {
   const state = getCardState(id);
+  if (state.hidden) return false; // từ đã ẩn khỏi flashcard không bao giờ tới hạn ôn
   return state.due <= Date.now();
+}
+
+function isCardHidden(id) {
+  return !!getCardState(id).hidden;
+}
+
+/** Ẩn/hiện lại một thẻ trong flashcard (lưu trên trình duyệt như tiến độ ôn tập). */
+function setCardHidden(id, hidden) {
+  const state = getCardState(id);
+  if (hidden) {
+    state.hidden = true;
+  } else {
+    delete state.hidden;
+    state.due = Date.now();
+  }
+  saveSrsProgress(srsProgress);
 }
 
 function isBasicDeckCard(id) {
@@ -348,6 +365,7 @@ function markForgotten(id) {
 
 function getVocabStatusLabel(id) {
   const state = getCardState(id);
+  if (state.hidden) return { text: "Đã ẩn", cls: "status-mastered" };
   if (state.reviews === 0) return { text: "Mới", cls: "status-new" };
   if (state.level >= 4) return { text: "Đã thuộc", cls: "status-mastered" };
   return { text: "Đang học", cls: "status-learning" };
@@ -402,7 +420,7 @@ function escapeHtml(value) {
 function updateStatsPill() {
   const cards = getActiveDeckCards();
   const dueCount = cards.filter(v => isDue(v.id)).length;
-  const masteredCount = cards.filter(v => getCardState(v.id).level >= 4).length;
+  const masteredCount = cards.filter(v => getCardState(v.id).level >= 4 || isCardHidden(v.id)).length;
   document.getElementById("statDue").textContent = dueCount;
   document.getElementById("statLearned").textContent = masteredCount;
 }
@@ -535,6 +553,25 @@ function fillCardFaces(ids, card, direction) {
   back.lang = reversed ? "ko" : "vi";
 }
 
+/** Câu ví dụ ở mặt sau thẻ: tiếng Hàn và bản dịch tiếng Việt. */
+function fillCardExample(el, example) {
+  el.replaceChildren();
+  el.style.display = example ? "block" : "none";
+  if (!example) return;
+  const ko = document.createElement("span");
+  ko.className = "card-example-ko";
+  ko.lang = "ko";
+  ko.textContent = example.example;
+  el.appendChild(ko);
+  if (example.exampleVi) {
+    const vi = document.createElement("span");
+    vi.className = "card-example-vi";
+    vi.lang = "vi";
+    vi.textContent = example.exampleVi;
+    el.appendChild(vi);
+  }
+}
+
 function refreshFlashQueue() {
   updateActiveDeckLabels();
   flashQueue = getActiveDeckCards().filter(v => isDue(v.id));
@@ -587,9 +624,7 @@ function renderFlashcard() {
   fillCardFaces({ front: "cardKr", hint: "cardHint", romaja: "cardRomaja", back: "cardVi" }, card,
     resolveCardDirection(flashDirs, flashIndex));
   const firstExample = getCardExamples(card)[0];
-  const exampleEl = document.getElementById("cardExample");
-  exampleEl.textContent = firstExample ? `"${firstExample.example}"` : "";
-  exampleEl.style.display = firstExample ? "block" : "none";
+  fillCardExample(document.getElementById("cardExample"), firstExample);
 
   const levelBadge = document.getElementById("cardLevelBadge");
   if (state.reviews === 0) levelBadge.textContent = "Mới";
@@ -1195,7 +1230,7 @@ function renderLessonWordList(source) {
   const deck = getLessonDeck(source);
   const customCards = deck ? deck.cards.filter(card => !card.extractionId) : [];
   source.words.forEach(word => wordList.appendChild(renderExtractedWord(source, word)));
-  customCards.forEach(card => wordList.appendChild(renderCustomLessonWord(card)));
+  customCards.forEach(card => wordList.appendChild(renderCustomLessonWord(source, card)));
   if (!source.words.length && !customCards.length) {
     const noWords = document.createElement("p");
     noWords.className = "hint-text";
@@ -1205,7 +1240,7 @@ function renderLessonWordList(source) {
 }
 
 /** Thẻ do người dùng tự thêm vào deck bài học (không đến từ phần AI tách từ). */
-function renderCustomLessonWord(card) {
+function renderCustomLessonWord(source, card) {
   const item = document.createElement("div");
   item.className = "source-word-item";
   const copy = document.createElement("div");
@@ -1232,6 +1267,7 @@ function renderCustomLessonWord(card) {
   status.className = "source-word-status";
   status.textContent = "Bạn tự thêm";
   controls.appendChild(status);
+  appendLessonCardControls(controls, source, card, status);
   item.appendChild(controls);
   return item;
 }
@@ -1395,7 +1431,7 @@ function getLessonDeck(source) {
 /** Dựng hàng đợi thẻ tới hạn khi đổi bài học; giữ nguyên vị trí nếu chỉ vẽ lại cùng bài. */
 function renderLessonFlashcard(source, forceRebuild = false) {
   const status = document.getElementById("lessonFlashStatus");
-  const parts = ["lessonFlashProgress", "lessonFlashZone", "lessonFlashActions", "lessonFlashEmpty"]
+  const parts = ["lessonFlashProgress", "lessonFlashZone", "lessonFlashActions", "lessonFlashManage", "lessonFlashEmpty"]
     .map(id => document.getElementById(id));
   const setStatus = text => {
     status.textContent = text;
@@ -1442,6 +1478,7 @@ function showLessonFlashcard(deck) {
     progress.style.display = total ? "" : "none";
     zone.style.display = "none";
     actions.style.display = "none";
+    document.getElementById("lessonFlashManage").style.display = "none";
     empty.style.display = "block";
     document.getElementById("lessonFlashProgressFill").style.width = "100%";
     document.getElementById("lessonFlashProgressLabel").textContent = `${total} / ${total}`;
@@ -1449,6 +1486,10 @@ function showLessonFlashcard(deck) {
     if (!total) {
       document.getElementById("lessonFlashEmptyTitle").textContent = "Bài học này chưa có thẻ nào";
       document.getElementById("lessonFlashEmptyText").textContent = "Deck của bài chưa có từ vựng để học.";
+      reviewAll.style.display = "none";
+    } else if (!deck.cards.some(card => !isCardHidden(card.id))) {
+      document.getElementById("lessonFlashEmptyTitle").textContent = "Bạn đã ẩn hết từ của bài này";
+      document.getElementById("lessonFlashEmptyText").textContent = "Bấm “Hiện lại trong flashcard” ở Danh sách từ bên dưới để học lại từ bạn muốn.";
       reviewAll.style.display = "none";
     } else {
       document.getElementById("lessonFlashEmptyTitle").textContent = "Đã ôn hết thẻ của bài này";
@@ -1461,6 +1502,7 @@ function showLessonFlashcard(deck) {
   progress.style.display = "";
   zone.style.display = "flex";
   actions.style.display = "flex";
+  document.getElementById("lessonFlashManage").style.display = "flex";
   empty.style.display = "none";
 
   const card = queue[index];
@@ -1468,9 +1510,7 @@ function showLessonFlashcard(deck) {
   fillCardFaces({ front: "lessonCardKr", hint: "lessonCardHint", romaja: "lessonCardRomaja", back: "lessonCardVi" }, card,
     resolveCardDirection(lessonFlash.dirs, index));
   const firstExample = getCardExamples(card)[0];
-  const exampleEl = document.getElementById("lessonCardExample");
-  exampleEl.textContent = firstExample ? `"${firstExample.example}"` : "";
-  exampleEl.style.display = firstExample ? "block" : "none";
+  fillCardExample(document.getElementById("lessonCardExample"), firstExample);
   document.getElementById("lessonCardLevelBadge").textContent = state.reviews === 0 ? "Mới" : `Cấp độ ${state.level}`;
 
   const done = total - queue.length + index;
@@ -1494,10 +1534,86 @@ function answerLessonFlashcard(remembered) {
   updateStatsPill();
 }
 
+function getSelectedLessonSource() {
+  return learningSources.find(item => item.id === selectedLearningSourceId) || null;
+}
+
+/** Sau khi ẩn/hiện/xoá thẻ: cập nhật số từ, danh sách từ và thống kê. */
+function refreshLessonAfterCardChange(source, deck) {
+  if (!source) return;
+  document.getElementById("sourceDeckStatus").textContent = `Deck riêng · ${deck.cards.length} từ vựng`;
+  renderLessonWordList(source);
+  updateStatsPill();
+}
+
+function hideCurrentLessonCard() {
+  const deck = personalDecks.find(item => item.id === lessonFlash.deckId);
+  const card = lessonFlash.queue[lessonFlash.index];
+  if (!deck || !card) return;
+  setCardHidden(card.id, true);
+  lessonFlash.queue.splice(lessonFlash.index, 1);
+  lessonFlash.dirs.splice(lessonFlash.index, 1);
+  showToast(`🙈 Đã ẩn "${card.kr}". Hiện lại được ở Danh sách từ.`);
+  showLessonFlashcard(deck);
+  refreshLessonAfterCardChange(getSelectedLessonSource(), deck);
+}
+
+async function deleteLessonCard(card) {
+  const source = getSelectedLessonSource();
+  const deck = getLessonDeck(source);
+  if (!deck || !card) return;
+  const afterDelete = card.extractionId
+    ? "Trong Danh sách từ, nó quay về trạng thái \"Chờ duyệt\"."
+    : "Từ bạn tự thêm sẽ bị xoá hẳn khỏi bài học.";
+  if (!confirm(`Xoá "${card.kr}" khỏi deck của bài học?\nTừ này sẽ không còn trong flashcard. ${afterDelete}`)) return;
+  await deleteCardFromDeck(deck.id, card.id);
+  if (deck.cards.some(item => item.id === card.id)) return; // xoá thất bại, deleteCardFromDeck đã báo lỗi
+
+  const queueIndex = lessonFlash.queue.findIndex(item => item.id === card.id);
+  if (lessonFlash.deckId === deck.id && queueIndex >= 0) {
+    lessonFlash.queue.splice(queueIndex, 1);
+    lessonFlash.dirs.splice(queueIndex, 1);
+    if (queueIndex < lessonFlash.index) lessonFlash.index -= 1;
+  }
+  source.words.forEach(word => {
+    if (word.cardId === card.id) {
+      word.status = "pending";
+      word.cardId = "";
+      word.deckId = "";
+    }
+  });
+  showToast(`🗑 Đã xoá "${card.kr}" khỏi deck bài học`);
+  if (lessonFlash.deckId === deck.id) showLessonFlashcard(deck);
+  refreshLessonAfterCardChange(source, deck);
+}
+
+/** Nút ẩn/hiện lại và xoá cho một từ đã có thẻ trong deck bài học (dùng ở Danh sách từ). */
+function appendLessonCardControls(controls, source, card, statusEl) {
+  const hidden = isCardHidden(card.id);
+  if (hidden) statusEl.textContent += " · Đã ẩn khỏi flashcard";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "btn btn-tertiary btn-sm";
+  toggle.textContent = hidden ? "Hiện lại trong flashcard" : "Ẩn khỏi flashcard";
+  toggle.addEventListener("click", () => {
+    setCardHidden(card.id, !hidden);
+    showToast(hidden ? `Đã đưa "${card.kr}" lại vào flashcard` : `🙈 Đã ẩn "${card.kr}" khỏi flashcard`);
+    const deck = getLessonDeck(source);
+    renderLessonFlashcard(source, true);
+    if (deck) refreshLessonAfterCardChange(source, deck);
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "btn btn-tertiary btn-sm";
+  remove.textContent = "Xoá khỏi deck";
+  remove.addEventListener("click", () => deleteLessonCard(card));
+  controls.append(toggle, remove);
+}
+
 function reviewAllLessonCards() {
   const deck = personalDecks.find(item => item.id === lessonFlash.deckId);
   if (!deck) return;
-  lessonFlash = { deckId: deck.id, queue: shuffleArray([...deck.cards]), index: 0, dirs: [] };
+  lessonFlash = { deckId: deck.id, queue: shuffleArray(deck.cards.filter(card => !isCardHidden(card.id))), index: 0, dirs: [] };
   showLessonFlashcard(deck);
 }
 
@@ -1578,6 +1694,10 @@ function renderExtractedWord(source, word) {
   status.textContent = labels[word.status] || word.status;
   controls.appendChild(status);
 
+  const linkedDeck = getLessonDeck(source);
+  const linkedCard = linkedDeck && word.cardId ? linkedDeck.cards.find(card => card.id === word.cardId) : null;
+  if (linkedCard) appendLessonCardControls(controls, source, linkedCard, status);
+
   if (word.status === "pending") {
     const skipButton = document.createElement("button");
     skipButton.className = "btn btn-tertiary btn-sm";
@@ -1635,6 +1755,10 @@ function initSourceTab() {
   document.getElementById("btnLessonRemember").addEventListener("click", () => answerLessonFlashcard(true));
   document.getElementById("btnLessonForget").addEventListener("click", () => answerLessonFlashcard(false));
   document.getElementById("btnLessonReviewAll").addEventListener("click", reviewAllLessonCards);
+  document.getElementById("btnLessonHideCard").addEventListener("click", hideCurrentLessonCard);
+  document.getElementById("btnLessonDeleteCard").addEventListener("click", () => {
+    deleteLessonCard(lessonFlash.queue[lessonFlash.index]);
+  });
   document.getElementById("lessonAddKr").addEventListener("input", () => {
     clearTimeout(lessonAddTimer);
     lessonAddTimer = setTimeout(() => autoFillLessonWord(), 900);

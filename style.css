@@ -1660,3 +1660,34 @@ body {
     font-size: 24px;
   }
 }
+
+/* ---------------------------------- CÂU VÍ DỤ SONG NGỮ + QUẢN LÝ THẺ BÀI HỌC ---------------------------------- */
+/* Mặt sau dài hơn khi có câu song ngữ: cho cuộn thay vì tràn, và không cắt mất phần trên */
+.flashcard-back {
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+.card-example-ko {
+  display: block;
+  color: var(--color-text);
+}
+
+.card-example-vi {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--color-text-soft);
+}
+
+.lesson-flash-manage {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.source-word-controls .btn-sm {
+  white-space: nowrap;
+}
